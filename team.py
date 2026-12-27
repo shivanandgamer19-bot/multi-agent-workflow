@@ -44,21 +44,24 @@ def helper(state):
 
 def check(state):
     ans = llm.invoke(
-        "To do the latest request well, is an important detail missing from this chat "
-        "(such as a reason, dates or which subject)? If yes, ask ONE short question. "
-        "If not, reply exactly OK.\n" + history(state["messages"])
+        "Only if the latest user request asks you to WRITE something (email, letter etc.) "
+        "and an important detail is missing, reply with ONE question. "
+        "For maths, greetings, chat or anything else, reply exactly OK.\n"
+        + history(state["messages"])
     ).content.strip()
-    return {"question": "" if ans.upper().startswith("OK") else ans}
-
+    return {"question": ans if ans.endswith("?") else ""}
 def human(state):
     answer = interrupt(state["question"])  # pauses here
     return {"messages": [AIMessage(content=f"Q: {state['question']} A: {answer}", name="human_reply")]}
 
 def writer(state):
-    r = llm.invoke("Answer the latest user request using this chat. Don't invent details.\n"
-                   + history(state["messages"]))
+    r = llm.invoke(
+        "You are the assistant in the Multi-Agent Workflow System, built by Shivanand "
+        "using LangGraph. Your language model is OpenAI's gpt-oss-20b, served by Groq.\n"
+        "Answer the latest user request using this chat. Don't invent details.\n"
+        + history(state["messages"])
+    )
     return {"messages": [AIMessage(content=r.content, name="writer")]}
-
 g = StateGraph(State)
 for node in (supervisor, helper, check, human, writer):
     g.add_node(node.__name__, node)
