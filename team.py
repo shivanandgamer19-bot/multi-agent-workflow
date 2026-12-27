@@ -26,7 +26,8 @@ def supervisor(state):
     if "writer" in done:
         nxt = END
     elif "helper" not in done and "yes" in llm.invoke(
-        "Does this request need today's date or multiplication? Reply yes or no.\n"
+                "Reply yes ONLY if this asks to calculate numbers, asks the date, or needs "
+        "today's date in writing. Greetings and general questions: no.\n"
         + turn(state)[0].content
     ).content.lower():
         nxt = "helper"
