@@ -19,7 +19,9 @@ def multiply(a: float, b: float) -> float:
     return a * b
 
 tools = [today, multiply]
-llm = ChatGroq(model=os.getenv("MODEL")).bind_tools(tools)
+models = [ChatGroq(model=m).bind_tools(tools)
+          for m in (os.getenv("MODEL"), "openai/gpt-oss-20b")]
+llm = models[0].with_fallbacks(models[1:])
 
 def agent(state: MessagesState):
     return {"messages": [llm.invoke(state["messages"])]}
@@ -28,8 +30,8 @@ graph = StateGraph(MessagesState)
 graph.add_node("agent", agent)
 graph.add_node("tools", ToolNode(tools))
 graph.add_edge(START, "agent")
-graph.add_conditional_edges("agent", tools_condition)  # tool needed?
-graph.add_edge("tools", "agent")                       # send result back
+graph.add_conditional_edges("agent", tools_condition)
+graph.add_edge("tools", "agent")
 app = graph.compile()
 
 if __name__ == "__main__":

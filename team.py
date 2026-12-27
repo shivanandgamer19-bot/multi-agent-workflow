@@ -8,21 +8,22 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import interrupt, Command
 from agent import app as tool_agent
 
-llm = ChatGroq(model=os.getenv("MODEL"), temperature=0)
+llm = ChatGroq(model=os.getenv("MODEL"), temperature=0).with_fallbacks(
+    [ChatGroq(model="openai/gpt-oss-20b", temperature=0)])
 
 class State(MessagesState):
     next: str
     question: str
 
 def history(msgs):
-    return "\n".join(f"{m.name or m.type}: {m.content}" for m in msgs[-10:])
+    return "\n".join(f"{m.name or m.type}: {m.content}" for m in msgs[-6:])
 
-def turn(state):  # latest request + replies to it
+def turn(state):
     msgs = state["messages"]
     start = max(i for i, m in enumerate(msgs) if m.type == "human")
     return msgs[start:]
 
-def supervisor(state):  # simple rules, no AI request used
+def supervisor(state):
     done = [m.name for m in turn(state)]
     q = turn(state)[0].content.lower()
     if "writer" in done:
@@ -52,13 +53,13 @@ def check(state):
     return {"question": ans if ans.endswith("?") else ""}
 
 def human(state):
-    answer = interrupt(state["question"])  # pauses here
+    answer = interrupt(state["question"])
     return {"messages": [AIMessage(content=f"Q: {state['question']} A: {answer}", name="human_reply")]}
 
 def writer(state):
     r = llm.invoke(
         "You are the assistant in the Multi-Agent Workflow System, built by Shivanand "
-        f"using LangGraph. Your language model is {os.getenv('MODEL')}, served by Groq.\n"
+        "using LangGraph. You run on OpenAI's gpt-oss models, served by Groq.\n"
         "Answer the latest user request using this chat. Don't invent details.\n"
         + history(state["messages"])
     )
