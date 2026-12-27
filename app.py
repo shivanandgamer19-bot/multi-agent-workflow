@@ -1,5 +1,6 @@
 import os
 import uuid
+import groq
 import streamlit as st
 from langgraph.types import Command
 
@@ -31,7 +32,10 @@ if pending:
 
 text = st.chat_input("Your answer" if pending else "Ask something")
 if text:
-    with st.spinner("Agents working..."):
-        data = Command(resume=text) if pending else {"messages": [("user", text)]}
-        team.invoke(data, config)
-    st.rerun()
+    try:
+        with st.spinner("Agents working..."):
+            data = Command(resume=text) if pending else {"messages": [("user", text)]}
+            team.invoke(data, config)
+        st.rerun()
+    except groq.RateLimitError:
+        st.error("Free AI limit reached. Please try again later.")
