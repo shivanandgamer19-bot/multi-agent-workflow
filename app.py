@@ -1,10 +1,20 @@
+import os
+import uuid
 import streamlit as st
 from langgraph.types import Command
+
+try:  # cloud secrets
+    for k, v in st.secrets.items():
+        os.environ[k] = str(v)
+except FileNotFoundError:
+    pass  # local run uses .env
 from team import team
 
 st.title("🤖 Multi-Agent Workflow System")
-chat_id = st.sidebar.text_input("Chat ID", "web")
-config = {"configurable": {"thread_id": chat_id}}
+st.caption("Demo app: don't enter personal information.")
+if "chat_id" not in st.session_state:
+    st.session_state.chat_id = str(uuid.uuid4())
+config = {"configurable": {"thread_id": st.session_state.chat_id}}
 
 state = team.get_state(config)
 for m in state.values.get("messages", []):
@@ -15,7 +25,7 @@ for m in state.values.get("messages", []):
     elif m.name in ("helper", "human_reply"):
         st.caption(f"{m.name}: {m.content}")
 
-pending = state.interrupts  # is it waiting for you?
+pending = state.interrupts
 if pending:
     st.warning(f"🤚 {pending[0].value}")
 
