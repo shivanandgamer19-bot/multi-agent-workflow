@@ -1,40 +1,27 @@
-import os
-from datetime import date
-from dotenv import load_dotenv
-from langchain_groq import ChatGroq
-from langchain_core.tools import tool
-from langgraph.graph import StateGraph, MessagesState, START
-from langgraph.prebuilt import ToolNode, tools_condition
+"""Small deterministic tools. Model output never becomes executable code."""
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, localcontext
 
-load_dotenv()
-
-@tool
-def today() -> str:
-    """Get today's date."""
-    return str(date.today())
-
-@tool
-def multiply(a: float, b: float) -> float:
-    """Multiply two numbers."""
-    return a * b
-
-tools = [today, multiply]
-models = [ChatGroq(model=m).bind_tools(tools)
-          for m in (os.getenv("MODEL"), "openai/gpt-oss-20b")]
-llm = models[0].with_fallbacks(models[1:])
-
-def agent(state: MessagesState):
-    return {"messages": [llm.invoke(state["messages"])]}
-
-graph = StateGraph(MessagesState)
-graph.add_node("agent", agent)
-graph.add_node("tools", ToolNode(tools))
-graph.add_edge(START, "agent")
-graph.add_conditional_edges("agent", tools_condition)
-graph.add_edge("tools", "agent")
-app = graph.compile()
-
-if __name__ == "__main__":
-    q = input("Ask: ")
-    for m in app.invoke({"messages": [("user", q)]})["messages"]:
-        m.pretty_print()
+def run(action):
+    kind = action["action"]
+    if kind == "date":
+        start = action.get("start", "today")
+        day = (datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+               if start == "today" else date.fromisoformat(start))
+        days = int(str(action.get("days", 0)))
+        if abs(days) > 36500:
+            raise ValueError("Date offset too large")
+        result = day + timedelta(days=days)
+        return f"{day} + ({days}) days = {result} ({result:%A})"
+    if kind != "calculate":
+        raise ValueError("Unknown tool")
+    a, b = (Decimal(str(action[key])) for key in ("a", "b"))
+    if any(not n.is_finite() or abs(n.adjusted()) > 30 or
+           len(n.as_tuple().digits) > 25 for n in (a, b)):
+        raise ValueError("Unsupported number")
+    with localcontext() as ctx:
+        ctx.prec = 50
+        op = action["op"]
+        answer = {"+": lambda: a+b, "-": lambda: a-b, "*": lambda: a*b,
+                  "/": lambda: a/b, "%": lambda: a*b/100}[op]()
+        return f"{a} {op} {b} = {answer}" if op != "%" else f"{a}% of {b} = {answer}"
